@@ -2,10 +2,15 @@
 package com.example.zda_dimsum.history
 
 import android.app.TimePickerDialog
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
@@ -14,6 +19,9 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.example.zda_dimsum.R
 import com.example.zda_dimsum.data.api.SupabaseClient
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -271,6 +279,48 @@ class HistoryFragment : Fragment() {
         return sisaWaktu > batasEditMillis
     }
 
+    // Membuat QR Code berdasarkan ID booking
+    private fun generateQRCode(
+        content: String,
+        size: Int = 600
+    ): Bitmap {
+
+        val hints = hashMapOf<EncodeHintType, Any>(
+            EncodeHintType.MARGIN to 1
+        )
+
+        val bitMatrix = QRCodeWriter().encode(
+            content,
+            BarcodeFormat.QR_CODE,
+            size,
+            size,
+            hints
+        )
+
+        val bitmap = Bitmap.createBitmap(
+            size,
+            size,
+            Bitmap.Config.ARGB_8888
+        )
+
+        for (x in 0 until size) {
+            for (y in 0 until size) {
+                bitmap.setPixel(
+                    x,
+                    y,
+                    if (bitMatrix[x, y]) {
+                        Color.BLACK
+                    } else {
+                        Color.WHITE
+                    }
+                )
+            }
+        }
+
+        return bitmap
+    }
+
+    // Menampilkan detail booking beserta QR Code
     private fun tampilkanDetail(item: RiwayatModel) {
 
         val masihBisaDiubah = bolehDikelola(item)
@@ -289,9 +339,77 @@ class HistoryFragment : Fragment() {
                                 "Perubahan hanya diperbolehkan lebih dari 1 jam sebelum mulai."
                     }
 
+        val container = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(24, 12, 24, 12)
+        }
+
+        val tvKodeBooking = TextView(requireContext()).apply {
+            text = "Kode Booking: LP-${item.id}"
+            textSize = 16f
+            setTextColor(Color.rgb(40, 118, 83))
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 12)
+        }
+
+        container.addView(tvKodeBooking)
+
+        if (item.id > 0L) {
+
+            try {
+                val ukuran = (
+                        200 * resources.displayMetrics.density
+                        ).toInt()
+
+                val qrImage = ImageView(requireContext()).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ukuran,
+                        ukuran
+                    )
+
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+
+                    setImageBitmap(
+                        generateQRCode(
+                            "LAPANGIN-BOOKING-${item.id}"
+                        )
+                    )
+                }
+
+                container.addView(qrImage)
+
+            } catch (e: Exception) {
+                val tvError = TextView(requireContext()).apply {
+                    text = "QR Code gagal dibuat."
+                    gravity = Gravity.CENTER
+                }
+
+                container.addView(tvError)
+            }
+
+        } else {
+
+            val tvError = TextView(requireContext()).apply {
+                text = "QR Code tidak tersedia."
+                gravity = Gravity.CENTER
+            }
+
+            container.addView(tvError)
+        }
+
+        val tvInformasi = TextView(requireContext()).apply {
+            text = informasi
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 16, 0, 8)
+        }
+
+        container.addView(tvInformasi)
+
         val dialog = AlertDialog.Builder(requireContext())
             .setTitle("Detail Booking")
-            .setMessage(informasi)
+            .setView(container)
             .setNegativeButton("Tutup", null)
 
         if (masihBisaDiubah) {
